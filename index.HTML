@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Office Attendance & OT Manager</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- ✅ SheetJS for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-deep: #080812;
+            --glass-bg: rgba(12, 12, 24, 0.65);
+            --glass-border: rgba(0, 243, 255, 0.15);
+            --neon-cyan: #00f3ff;
+            --neon-magenta: #ff00ff;
+            --neon-gold: #ffd700;
+            --neon-purple: #b026ff;
+            --text-primary: #e8e8f0;
+            --text-muted: #8892b0;
+            --success: #00ff9d;
+            --danger: #ff3860;
+            --warning: #ffb800;
+            --info: #3b82f6;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-deep);
+            min-height: 100vh;
+            color: var(--text-primary);
+            transition: background 0.8s ease, color 0.8s ease;
+            position: relative;
+            overflow-x: hidden;
+        }
+        body::before {
+            content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none; z-index: 0;
+        }
+        body.light-mode { 
+            background: linear-gradient(135deg, #f8f9fc 0%, #eef1f8 100%); 
+            color: #111827; 
+            --glass-bg: rgba(255,255,255,0.8);
+            --glass-border: rgba(59,130,246,0.15);
+            --text-primary: #111827;
+            --text-muted: #6b7280;
+        }
+        body.light-mode::before { background-image: linear-gradient(rgba(0,0,0,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.03) 1px, transparent 1px); }
+        body.light-mode .header h1 { background: linear-gradient(135deg, #2563eb, #7c3aed); -webkit-background-clip: text; }
+        body.light-mode .tab-btn { background: rgba(255,255,255,0.7); color: #4b5563; border-color: rgba(0,0,0,0.08); }
+        body.light-mode .tab-btn.active { background: #fff; color: #2563eb; border-color: #cbd5e1; box-shadow: 0 -4px 15px rgba(0,0,0,0.05); }
+
+        .header { text-align: center; padding: 16px 20px 6px; position: relative; z-index: 2; }
+        .header h1 { font-size: 1.7rem; font-weight: 800; background: linear-gradient(135deg, var(--neon-cyan), var(--neon-magenta), var(--neon-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 0 20px rgba(0, 243, 255, 0.3); letter-spacing: -0.5px; }
+        .header .subtitle { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; font-weight: 500; }
+
+        .tab-nav { display: flex; justify-content: center; gap: 10px; margin: 10px auto 0; padding: 0 12px; max-width: 1150px; position: relative; z-index: 3; }
+        .tab-btn { padding: 11px 26px; border: 1px solid var(--glass-border); border-radius: 14px 14px 0 0; background: var(--glass-bg); color: var(--text-muted); font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: all 0.3s ease; backdrop-filter: blur(12px); }
+        .tab-btn:hover { color: var(--neon-cyan); background: rgba(20,20,40,0.8); transform: translateY(-2px); }
+        .tab-btn.active { background: rgba(10,10,25,0.9); color: var(--neon-gold); border-color: var(--neon-cyan); box-shadow: 0 -4px 15px rgba(0, 243, 255, 0.15); }
+
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        .stats-bar { max-width: 1150px; margin: 14px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; padding: 0 12px; position: relative; z-index: 2; perspective: 1000px; }
+        .stat-card { background: var(--glass-bg); backdrop-filter: blur(14px); border-radius: 16px; padding: 14px 8px; text-align: center; border: 1px solid var(--glass-border); box-shadow: 0 8px 20px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05); transition: transform 0.3s ease, box-shadow 0.3s ease; transform-style: preserve-3d; position: relative; overflow: hidden; }
+        .stat-card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: linear-gradient(90deg, var(--neon-cyan), var(--neon-magenta)); opacity: 0.6; }
+        .stat-card:hover { transform: translateY(-8px) rotateX(4deg); box-shadow: 0 18px 35px rgba(0,0,0,0.5), 0 0 15px rgba(0, 243, 255, 0.15); }
+        .stat-card .stat-icon { font-size: 1.3rem; margin-bottom: 4px; transform: translateZ(10px); }
+        .stat-card .stat-value { font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; transform: translateZ(15px); line-height: 1.2; }
+        .stat-card .stat-label { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-top: 3px; transform: translateZ(5px); color: var(--text-muted); }
+        .stat-card.green .stat-value { color: var(--success); } .stat-card.green .stat-label { color: var(--success); }
+        .stat-card.red .stat-value { color: var(--danger); } .stat-card.red .stat-label { color: var(--danger); }
+        .stat-card.yellow .stat-value { color: var(--warning); } .stat-card.yellow .stat-label { color: var(--warning); }
+        .stat-card.orange .stat-value { color: var(--warning); } .stat-card.orange .stat-label { color: var(--warning); }
+        .stat-card.blue .stat-value { color: var(--info); } .stat-card.blue .stat-label { color: var(--info); }
+        .stat-card.purple .stat-value { color: var(--neon-purple); } .stat-card.purple .stat-label { color: var(--neon-purple); }
+        .stat-card.cyan .stat-value { color: var(--neon-cyan); } .stat-card.cyan .stat-label { color: var(--neon-cyan); }
+        body.light-mode .stat-card { background: rgba(255,255,255,0.9); border: 1px solid rgba(59,130,246,0.15); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        body.light-mode .stat-card::before { display: none; }
+        body.light-mode .stat-card.green .stat-value { color: #059669; } body.light-mode .stat-card.green .stat-label { color: #059669; }
+        body.light-mode .stat-card.red .stat-value { color: #E11D48; } body.light-mode .stat-card.red .stat-label { color: #E11D48; }
+        body.light-mode .stat-card.yellow .stat-value { color: #D97706; } body.light-mode .stat-card.yellow .stat-label { color: #D97706; }
+        body.light-mode .stat-card.orange .stat-value { color: #D97706; } body.light-mode .stat-card.orange .stat-label { color: #D97706; }
+        body.light-mode .stat-card.blue .stat-value { color: #0284C7; } body.light-mode .stat-card.blue .stat-label { color: #0284C7; }
+        body.light-mode .stat-card.purple .stat-value { color: #7E22CE; } body.light-mode .stat-card.purple .stat-label { color: #7E22CE; }
+        body.light-mode .stat-card.cyan .stat-value { color: #0891B2; } body.light-mode .stat-card.cyan .stat-label { color: #0891B2; }
+
+        .stat-split { display: flex; width: 100%; height: 100%; position: relative; padding: 4px 0; }
+        .stat-split::after { content: ''; position: absolute; left: 50%; top: 15%; bottom: 15%; width: 1px; background: rgba(255,255,255,0.2); transform: translateX(-50%); }
+        body.light-mode .stat-split::after { background: rgba(0,0,0,0.12); }
+        .stat-half { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .stat-half:first-child { padding-right: 8px; } .stat-half:last-child { padding-left: 8px; }
+
+        .cycle-info { text-align: center; font-size: 0.78rem; color: var(--neon-cyan); font-weight: 600; margin: 10px auto 14px; padding: 8px 14px; background: rgba(0, 243, 255, 0.08); border-radius: 10px; max-width: 1150px; position: relative; z-index: 2; border: 1px solid rgba(0, 243, 255, 0.15); }
+        body.light-mode .cycle-info { color: #2563eb; background: rgba(37,99,235,0.06); border-color: rgba(37,99,235,0.12); }
+
+        .main-card { max-width: 1150px; margin: 10px auto 24px; background: var(--glass-bg); backdrop-filter: blur(20px); border-radius: 22px; border: 1px solid var(--glass-border); box-shadow: 0 24px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05); padding: 20px 24px; position: relative; z-index: 1; transition: transform 0.3s ease; }
+        body.light-mode .main-card { background: rgba(255,255,255,0.9); border: 1px solid rgba(59,130,246,0.2); box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
+
+        .top-bar { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+        .control-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; padding-bottom: 8px; }
+        .employee-section, .month-section { display: flex; flex-direction: column; gap: 5px; }
+        .employee-section label, .month-section label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); font-weight: 600; padding-left: 4px; }
+        body.light-mode .employee-section label, body.light-mode .month-section label { color: #6b7280; }
+
+        .input-2_5d { background: rgba(20,20,40,0.7); border: 1px solid var(--glass-border); border-radius: 12px; padding: 9px 14px; font-size: 0.85rem; font-weight: 600; font-family: 'Inter', sans-serif; color: var(--text-primary); box-shadow: 0 4px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05); transition: all 0.2s ease; }
+        .input-2_5d:hover { box-shadow: 0 6px 12px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1); transform: translateY(-1px); }
+        .input-2_5d:focus { outline: none; border-color: var(--neon-cyan); box-shadow: 0 0 0 3px rgba(0, 243, 255, 0.15), 0 4px 8px rgba(0,0,0,0.3); }
+        body.light-mode .input-2_5d { background: #fff; border: 1px solid rgba(59,130,246,0.25); box-shadow: 0 4px 8px rgba(0,0,0,0.08); }
+        body.light-mode .input-2_5d:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+
+        .employee-select-wrap select { color: var(--neon-gold); min-width: 180px; }
+        body.light-mode .employee-select-wrap select { color: #111827; }
+        .month-controls { display: flex; gap: 8px; }
+        .month-section select { color: var(--text-primary); min-width: 110px; }
+        .month-section input[type="number"] { color: var(--text-primary); width: 90px !important; }
+        body.light-mode .month-section select, body.light-mode .month-section input { color: #111827; }
+
+        .action-buttons { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .btn { padding: 9px 18px; border: none; border-radius: 12px; font-size: 0.82rem; cursor: pointer; transition: all 0.2s ease; font-weight: 600; font-family: 'Inter', sans-serif; box-shadow: 0 4px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15); position: relative; overflow: hidden; }
+        .btn::after { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent); transition: left 0.4s; }
+        .btn:hover::after { left: 100%; }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(0,0,0,0.4); }
+        .btn:active { transform: translateY(0) scale(0.97); }
+        .btn-mode { background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.3); color: var(--neon-gold); }
+        body.light-mode .btn-mode { background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2); color: #374151; }
+        .btn-save { background: linear-gradient(135deg, var(--neon-cyan), var(--info)); color: #fff; }
+        .btn-reset { background: linear-gradient(135deg, var(--danger), #cc2b4f); color: #fff; }
+        .btn-emoji { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: var(--text-primary); }
+        body.light-mode .btn-emoji { background: rgba(0,0,0,0.05); border-color: rgba(0,0,0,0.1); color: #111827; }
+        .btn-excel { background: linear-gradient(135deg, #059669, #10b981); color: #fff; }
+
+        .save-container, .tools-container { position: relative; }
+        .save-dropdown, .tools-dropdown { display: none; position: absolute; top: 115%; right: 0; width: 220px; background: rgba(15, 15, 30, 0.95); backdrop-filter: blur(15px); border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px; z-index: 100; box-shadow: 0 12px 35px rgba(0,0,0,0.6); animation: dropIn 0.2s ease-out; }
+        @keyframes dropIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .save-dropdown.show, .tools-dropdown.show { display: block; }
+        .save-dropdown button, .tools-dropdown button { display: block; width: 100%; padding: 11px 14px; margin: 0; background: transparent; border: none; color: var(--text-primary); text-align: left; font-size: 0.84rem; border-radius: 10px; cursor: pointer; transition: background 0.2s; }
+        .save-dropdown button:hover, .tools-dropdown button:hover { background: rgba(0, 243, 255, 0.15); color: #fff; }
+        .save-dropdown .divider, .tools-dropdown .divider { height: 1px; background: rgba(255,255,255,0.1); margin: 6px 0; }
+        body.light-mode .save-dropdown, body.light-mode .tools-dropdown { background: rgba(255,255,255,0.98); border: 1px solid #d1d5db; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        body.light-mode .save-dropdown button, body.light-mode .tools-dropdown button { color: #374151; }
+        body.light-mode .save-dropdown button:hover, body.light-mode .tools-dropdown button:hover { background: rgba(59, 130, 246, 0.1); }
+
+        .table-wrapper { overflow-x: auto; border-radius: 16px; border: 1px solid var(--glass-border); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 850px; }
+        thead { background: rgba(0, 243, 255, 0.05); }
+        th { padding: 14px 10px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 1.4px; font-weight: 700; color: var(--neon-cyan); border-bottom: 1px solid var(--glass-border); text-align: center; white-space: nowrap; }
+        body.light-mode th { color: #2563eb; border-bottom-color: rgba(59,130,246,0.2); }
+        td { padding: 10px 8px; text-align: center; font-size: 0.84rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; transition: all 0.25s ease; }
+        body.light-mode td { border-bottom: 1px solid rgba(0,0,0,0.05); }
+        tr:hover td { background: rgba(0, 243, 255, 0.04); }
+        tr.today-row td { background: rgba(0, 243, 255, 0.08) !important; box-shadow: inset 3px 0 0 var(--neon-cyan); }
+        tr.locked-row td { opacity: 1 !important; }
+        tr.locked-row input:disabled, tr.locked-row select:disabled { background: rgba(100, 100, 100, 0.2) !important; color: #888 !important; border-color: transparent !important; cursor: not-allowed; opacity: 0.5; }
+        body.light-mode tr.locked-row input:disabled, body.light-mode tr.locked-row select:disabled { background: rgba(0, 0, 0, 0.05) !important; color: #bbb !important; opacity: 0.6; }
+
+        tr.status-present td { color: var(--success) !important; text-shadow: 0 0 10px rgba(0, 255, 157, 0.4); }
+        tr.status-present .day-pill { background: rgba(0, 255, 157, 0.15) !important; color: var(--success) !important; border-color: rgba(0, 255, 157, 0.3) !important; }
+        tr.status-present input[type="time"], tr.status-present .shift-select, tr.status-present .status-select, tr.status-present .remark-input { color: var(--success) !important; border-color: rgba(0, 255, 157, 0.4) !important; }
+        tr.status-present .date-pill { background: rgba(0, 255, 157, 0.15) !important; color: var(--success) !important; }
+        tr.status-present .ot-badge { background: rgba(0, 255, 157, 0.12) !important; color: var(--success) !important; border-color: rgba(0, 255, 157, 0.3) !important; }
+        body.light-mode tr.status-present td { color: #059669 !important; text-shadow: none !important; }
+        body.light-mode tr.status-present .day-pill { background: rgba(5, 150, 105, 0.12) !important; color: #059669 !important; }
+        body.light-mode tr.status-present .date-pill { background: rgba(5, 150, 105, 0.12) !important; color: #059669 !important; }
+        body.light-mode tr.status-present input[type="time"], body.light-mode tr.status-present .shift-select, body.light-mode tr.status-present .status-select, body.light-mode tr.status-present .remark-input { color: #059669 !important; }
+        body.light-mode tr.status-present .ot-badge { background: rgba(5, 150, 105, 0.1) !important; color: #059669 !important; }
+
+        tr.status-absent td { color: var(--danger) !important; text-shadow: 0 0 10px rgba(255, 56, 96, 0.4); }
+        tr.status-absent .day-pill { background: rgba(255, 56, 96, 0.15) !important; color: var(--danger) !important; border-color: rgba(255, 56, 96, 0.3) !important; }
+        tr.status-absent input[type="time"], tr.status-absent .shift-select, tr.status-absent .status-select, tr.status-absent .remark-input { color: var(--danger) !important; border-color: rgba(255, 56, 96, 0.4) !important; }
+        tr.status-absent .date-pill { background: rgba(255, 56, 96, 0.15) !important; color: var(--danger) !important; }
+        tr.status-absent .ot-badge { background: rgba(255, 56, 96, 0.12) !important; color: var(--danger) !important; border-color: rgba(255, 56, 96, 0.3) !important; }
+        body.light-mode tr.status-absent td { color: #E11D48 !important; text-shadow: none !important; }
+        body.light-mode tr.status-absent .day-pill { background: rgba(225, 29, 72, 0.12) !important; color: #E11D48 !important; }
+        body.light-mode tr.status-absent .date-pill { background: rgba(225, 29, 72, 0.12) !important; color: #E11D48 !important; }
+        body.light-mode tr.status-absent input[type="time"], body.light-mode tr.status-absent .shift-select, body.light-mode tr.status-absent .status-select, body.light-mode tr.status-absent .remark-input { color: #E11D48 !important; }
+        body.light-mode tr.status-absent .ot-badge { background: rgba(225, 29, 72, 0.1) !important; color: #E11D48 !important; }
+
+        tr.status-half td { color: var(--warning) !important; text-shadow: 0 0 10px rgba(255, 184, 0, 0.4); }
+        tr.status-half .day-pill { background: rgba(255, 184, 0, 0.15) !important; color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.3) !important; }
+        tr.status-half input[type="time"], tr.status-half .shift-select, tr.status-half .status-select, tr.status-half .remark-input { color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.4) !important; }
+        tr.status-half .date-pill { background: rgba(255, 184, 0, 0.15) !important; color: var(--warning) !important; }
+        tr.status-half .ot-badge { background: rgba(255, 184, 0, 0.12) !important; color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.3) !important; }
+        body.light-mode tr.status-half td { color: #D97706 !important; text-shadow: none !important; }
+        body.light-mode tr.status-half .day-pill { background: rgba(217, 119, 6, 0.12) !important; color: #D97706 !important; }
+        body.light-mode tr.status-half .date-pill { background: rgba(217, 119, 6, 0.12) !important; color: #D97706 !important; }
+        body.light-mode tr.status-half input[type="time"], body.light-mode tr.status-half .shift-select, body.light-mode tr.status-half .status-select, body.light-mode tr.status-half .remark-input { color: #D97706 !important; }
+        body.light-mode tr.status-half .ot-badge { background: rgba(217, 119, 6, 0.1) !important; color: #D97706 !important; }
+
+        tr.status-fullot td { color: var(--warning) !important; text-shadow: 0 0 12px rgba(255, 184, 0, 0.6); }
+        tr.status-fullot .day-pill { background: rgba(255, 184, 0, 0.18) !important; color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.5) !important; }
+        tr.status-fullot input[type="time"], tr.status-fullot .shift-select, tr.status-fullot .status-select, tr.status-fullot .remark-input { color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.6) !important; }
+        tr.status-fullot .date-pill { background: rgba(255, 184, 0, 0.2) !important; color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.5) !important; }
+        tr.status-fullot .ot-badge { background: rgba(255, 184, 0, 0.2) !important; color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.5) !important; }
+        tr.status-fullot .ot-override { color: var(--warning) !important; border-color: rgba(255, 184, 0, 0.6) !important; background: rgba(255, 184, 0, 0.1) !important; }
+        body.light-mode tr.status-fullot td { color: #D97706 !important; text-shadow: none !important; }
+        body.light-mode tr.status-fullot .day-pill { background: rgba(217, 119, 6, 0.15) !important; color: #D97706 !important; }
+        body.light-mode tr.status-fullot .date-pill { background: rgba(217, 119, 6, 0.15) !important; color: #D97706 !important; }
+        body.light-mode tr.status-fullot input[type="time"], body.light-mode tr.status-fullot .shift-select, body.light-mode tr.status-fullot .status-select, body.light-mode tr.status-fullot .remark-input { color: #D97706 !important; }
+        body.light-mode tr.status-fullot .ot-badge { background: rgba(217, 119, 6, 0.12) !important; color: #D97706 !important; }
+        body.light-mode tr.status-fullot .ot-override { color: #D97706 !important; background: rgba(217, 119, 6, 0.1) !important; }
+
+        tr.status-leave td { color: var(--info) !important; text-shadow: 0 0 10px rgba(59, 130, 246, 0.4); }
+        tr.status-leave .day-pill { background: rgba(59, 130, 246, 0.15) !important; color: var(--info) !important; border-color: rgba(59, 130, 246, 0.3) !important; }
+        tr.status-leave input[type="time"], tr.status-leave .shift-select, tr.status-leave .status-select, tr.status-leave .remark-input { color: var(--info) !important; border-color: rgba(59, 130, 246, 0.4) !important; }
+        tr.status-leave .date-pill { background: rgba(59, 130, 246, 0.15) !important; color: var(--info) !important; }
+        tr.status-leave .ot-badge { background: rgba(59, 130, 246, 0.12) !important; color: var(--info) !important; border-color: rgba(59, 130, 246, 0.3) !important; }
+        body.light-mode tr.status-leave td { color: #0284C7 !important; text-shadow: none !important; }
+        body.light-mode tr.status-leave .day-pill { background: rgba(2, 132, 199, 0.12) !important; color: #0284C7 !important; }
+        body.light-mode tr.status-leave .date-pill { background: rgba(2, 132, 199, 0.12) !important; color: #0284C7 !important; }
+        body.light-mode tr.status-leave input[type="time"], body.light-mode tr.status-leave .shift-select, body.light-mode tr.status-leave .status-select, body.light-mode tr.status-leave .remark-input { color: #0284C7 !important; }
+        body.light-mode tr.status-leave .ot-badge { background: rgba(2, 132, 199, 0.1) !important; color: #0284C7 !important; }
+
+        tr.status-holiday { position: relative; }
+        tr.status-holiday td { color: var(--neon-cyan) !important; text-shadow: 0 0 12px rgba(0, 243, 255, 0.6); }
+        tr.status-holiday::after { content: '🏖️ Enjoy Your Day Off!'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 0.75rem; color: var(--neon-cyan); font-weight: 700; letter-spacing: 0.5px; animation: floatWave 3s infinite ease-in-out; pointer-events: none; background: rgba(0, 243, 255, 0.1); padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(0, 243, 255, 0.2); }
+        tr.status-holiday .day-pill { background: rgba(0, 243, 255, 0.2) !important; color: var(--neon-cyan) !important; border-color: rgba(0, 243, 255, 0.4) !important; }
+        tr.status-holiday input[type="time"], tr.status-holiday .shift-select, tr.status-holiday .status-select, tr.status-holiday .remark-input { color: var(--neon-cyan) !important; border-color: rgba(0, 243, 255, 0.4) !important; }
+        tr.status-holiday .date-pill { background: rgba(0, 243, 255, 0.2) !important; color: var(--neon-cyan) !important; border-color: rgba(0, 243, 255, 0.4) !important; }
+        tr.status-holiday .ot-badge { background: rgba(0, 243, 255, 0.15) !important; color: var(--neon-cyan) !important; border-color: rgba(0, 243, 255, 0.3) !important; }
+        @keyframes floatWave { 0%, 100% { transform: translateY(-50%) translateX(0); } 50% { transform: translateY(-50%) translateX(6px); } }
+        body.light-mode tr.status-holiday td { color: #0284C7 !important; text-shadow: none !important; }
+        body.light-mode tr.status-holiday::after { color: #0284C7; background: rgba(2, 132, 199, 0.1); border-color: rgba(2, 132, 199, 0.2); }
+        body.light-mode tr.status-holiday .day-pill { background: rgba(2, 132, 199, 0.12) !important; color: #0284C7 !important; }
+        body.light-mode tr.status-holiday .date-pill { background: rgba(2, 132, 199, 0.12) !important; color: #0284C7 !important; }
+        body.light-mode tr.status-holiday input[type="time"], body.light-mode tr.status-holiday .shift-select, body.light-mode tr.status-holiday .status-select, body.light-mode tr.status-holiday .remark-input { color: #0284C7 !important; }
+        body.light-mode tr.status-holiday .ot-badge { background: rgba(2, 132, 199, 0.1) !important; color: #0284C7 !important; }
+
+        tr.status-weekoff { position: relative; }
+        tr.status-weekoff td { color: var(--neon-purple) !important; text-shadow: 0 0 12px rgba(176, 38, 255, 0.6); }
+        tr.status-weekoff::after { content: '⚡ Recharge Karo!'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 0.75rem; color: var(--neon-purple); font-weight: 700; letter-spacing: 0.5px; animation: pulseRing 2s infinite; pointer-events: none; background: rgba(176, 38, 255, 0.1); padding: 4px 10px; border-radius: 20px; border: 1px solid rgba(176, 38, 255, 0.2); }
+        tr.status-weekoff .day-pill { background: rgba(176, 38, 255, 0.2) !important; color: var(--neon-purple) !important; border-color: rgba(176, 38, 255, 0.4) !important; }
+        tr.status-weekoff input[type="time"], tr.status-weekoff .shift-select, tr.status-weekoff .status-select, tr.status-weekoff .remark-input { color: var(--neon-purple) !important; border-color: rgba(176, 38, 255, 0.4) !important; }
+        tr.status-weekoff .date-pill { background: rgba(176, 38, 255, 0.2) !important; color: var(--neon-purple) !important; border-color: rgba(176, 38, 255, 0.4) !important; }
+        tr.status-weekoff .ot-badge { background: rgba(176, 38, 255, 0.15) !important; color: var(--neon-purple) !important; border-color: rgba(176, 38, 255, 0.3) !important; }
+        @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(176, 38, 255, 0.4); } 70% { box-shadow: 0 0 0 8px rgba(176, 38, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(176, 38, 255, 0); } }
+        body.light-mode tr.status-weekoff td { color: #7E22CE !important; text-shadow: none !important; }
+        body.light-mode tr.status-weekoff::after { color: #7E22CE; background: rgba(126, 34, 206, 0.1); border-color: rgba(126, 34, 206, 0.2); }
+        body.light-mode tr.status-weekoff .day-pill { background: rgba(126, 34, 206, 0.12) !important; color: #7E22CE !important; }
+        body.light-mode tr.status-weekoff .date-pill { background: rgba(126, 34, 206, 0.12) !important; color: #7E22CE !important; }
+        body.light-mode tr.status-weekoff input[type="time"], body.light-mode tr.status-weekoff .shift-select, body.light-mode tr.status-weekoff .status-select, body.light-mode tr.status-weekoff .remark-input { color: #7E22CE !important; }
+        body.light-mode tr.status-weekoff .ot-badge { background: rgba(126, 34, 206, 0.1) !important; color: #7E22CE !important; }
+
+        tr.status-blank .day-pill { background: rgba(255,255,255,0.05) !important; color: var(--text-muted) !important; border-color: rgba(255,255,255,0.08) !important; }
+        body.light-mode tr.status-blank .day-pill { background: rgba(0,0,0,0.04) !important; color: #64748b !important; }
+
+        .date-pill { display: inline-block; padding: 5px 10px; border-radius: 10px; font-weight: 700; font-size: 0.78rem; white-space: nowrap; }
+        .day-pill { display: inline-block; padding: 4px 10px; border-radius: 8px; font-weight: 600; font-size: 0.72rem; border: 1px solid rgba(255,255,255,0.08); }
+        body.light-mode .day-pill { border-color: rgba(0,0,0,0.06); }
+
+        .shift-select, .status-select { background: rgba(20,20,40,0.7); border: 1px solid var(--glass-border); color: var(--neon-gold); padding: 5px 6px; border-radius: 8px; font-size: 0.76rem; cursor: pointer; width: 74px; font-weight: 600; font-family: 'Inter', sans-serif; }
+        .shift-select option, .status-select option { background: #15152a; color: #fff; }
+        body.light-mode .shift-select, body.light-mode .status-select { background: #fff; border: 1px solid rgba(59,130,246,0.2); color: #111827; }
+        body.light-mode .shift-select option, body.light-mode .status-select option { background: #fff; color: #111827; }
+
+        td input[type="time"] { background: rgba(20,20,40,0.7); border: 1px solid var(--glass-border); color: var(--success); padding: 6px 8px; border-radius: 8px; font-size: 0.92rem; width: 94px; text-align: center; font-weight: 600; font-family: 'JetBrains Mono', 'Courier New', monospace; }
+        td input[type="time"].filled { border-color: rgba(0, 255, 157, 0.5); background: rgba(0, 255, 157, 0.06); }
+        body.light-mode td input[type="time"] { background: #fff; border: 1px solid rgba(59,130,246,0.2); color: #111827; }
+        body.light-mode td input[type="time"].filled { border-color: #22c55e; background: rgba(34,197,94,0.06); }
+
+        td.ot-cell { text-align: center; }
+        .ot-badge { display: inline-block; background: rgba(0, 243, 255, 0.1); color: var(--neon-cyan); padding: 4px 10px; border-radius: 8px; font-weight: 700; font-size: 0.78rem; border: 1px solid rgba(0, 243, 255, 0.2); min-width: 36px; font-family: 'JetBrains Mono', monospace; }
+        body.light-mode .ot-badge { background: rgba(6,182,212,0.08); color: #0891b2; }
+        .ot-badge.zero { background: rgba(255,255,255,0.03); color: #4a5568; border-color: rgba(255,255,255,0.06); }
+        body.light-mode .ot-badge.zero { background: rgba(0,0,0,0.03); color: #9ca3af; }
+
+        .remark-input { background: rgba(20,20,40,0.7); border: 1px solid rgba(255,255,255,0.1); color: var(--text-primary); padding: 5px 8px; border-radius: 8px; font-size: 0.76rem; width: 100%; min-width: 70px; font-family: 'Inter', sans-serif; }
+        body.light-mode .remark-input { background: #fff; border: 1px solid rgba(59,130,246,0.2); color: #374151; }
+
+        .ot-override { background: rgba(20,20,40,0.7); border: 1px solid rgba(0, 255, 157, 0.3); color: var(--success); padding: 5px 7px; border-radius: 8px; font-size: 0.82rem; width: 60px; text-align: center; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+        body.light-mode .ot-override { background: #fff; border: 1px solid rgba(57,255,20,0.3); color: #22c55e; }
+
+        .ot-rate-section { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+        .ot-rate-section label { font-size: 0.88rem; font-weight: 600; color: var(--text-muted); }
+        body.light-mode .ot-rate-section label { color: #4b5563; }
+        .ot-rate-input { width: 95px; background: rgba(20,20,40,0.7); border: 1px solid var(--glass-border); color: var(--neon-gold); padding: 9px 14px; border-radius: 12px; font-size: 1.05rem; font-weight: 700; text-align: center; font-family: 'JetBrains Mono', monospace; }
+        body.light-mode .ot-rate-input { background: #fff; border: 1px solid #d1d5db; color: #111827; }
+        .ot-actions { display: flex; justify-content: center; gap: 14px; margin-top: 24px; }
+        .ot-freq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 14px; margin-top: 18px; }
+        .ot-freq-card { background: var(--glass-bg); backdrop-filter: blur(12px); border: 1px solid var(--glass-border); border-radius: 16px; padding: 16px 12px; text-align: center; transition: all 0.3s ease; box-shadow: 0 8px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05); }
+        .ot-freq-card:hover { transform: translateY(-6px) scale(1.02); box-shadow: 0 14px 30px rgba(0,0,0,0.4), 0 0 15px rgba(0, 243, 255, 0.1); border-color: var(--neon-cyan); }
+        body.light-mode .ot-freq-card { background: rgba(255,255,255,0.9); border-color: #cbd5e1; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        .ot-freq-card .hours { font-family: 'JetBrains Mono', monospace; font-size: 1.45rem; font-weight: 800; color: var(--neon-cyan); margin-bottom: 5px; }
+        body.light-mode .ot-freq-card .hours { color: #2563eb; }
+        .ot-freq-card .count { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px; }
+        body.light-mode .ot-freq-card .count { color: #6b7280; }
+        .ot-freq-card .amount { font-size: 0.92rem; font-weight: 700; color: var(--success); background: rgba(0, 255, 157, 0.1); padding: 5px 10px; border-radius: 8px; display: inline-block; border: 1px solid rgba(0, 255, 157, 0.2); }
+        body.light-mode .ot-freq-card .amount { color: #059669; background: rgba(5,150,105,0.1); border-color: rgba(5,150,105,0.2); }
+
+        #confettiCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9999; }
+
+        .emoji-picker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; max-height: 220px; overflow-y: auto; padding: 4px; }
+        .emoji-option { font-size: 1.4rem; padding: 6px; border-radius: 8px; cursor: pointer; text-align: center; transition: all 0.2s; }
+        .emoji-option:hover { background: rgba(0, 243, 255, 0.15); transform: scale(1.15); }
+        .emoji-option.selected { background: rgba(0, 243, 255, 0.25); border: 1px solid var(--neon-cyan); box-shadow: 0 0 10px rgba(0, 243, 255, 0.3); }
+        .emoji-category { font-size: 0.75rem; color: var(--text-muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        .emoji-preview { font-size: 2rem; margin: 12px 0; text-align: center; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 12px; border: 1px solid var(--glass-border); }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.75); backdrop-filter: blur(6px); z-index: 1000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+        .modal-overlay.show { opacity: 1; pointer-events: auto; }
+        .modal-box { background: #0f0f1a; border: 1px solid var(--glass-border); border-radius: 18px; padding: 26px; width: 92%; max-width: 380px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); text-align: center; transform: scale(0.95); transition: transform 0.3s ease; }
+        body.light-mode .modal-box { background: #fff; border-color: #cbd5e1; }
+        .modal-overlay.show .modal-box { transform: scale(1); }
+        .modal-box h3 { margin-bottom: 18px; font-size: 1.25rem; color: var(--text-primary); font-weight: 700; }
+        body.light-mode .modal-box h3 { color: #111827; }
+        .modal-input { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid #2a2a3a; background: #161625; color: var(--text-primary); font-size: 0.98rem; margin-bottom: 14px; text-align: center; }
+        body.light-mode .modal-input { background: #f3f4f6; border-color: #d1d5db; color: #111827; }
+        .modal-buttons { display: flex; gap: 12px; justify-content: center; margin-top: 14px; }
+        .modal-btn { padding: 11px 22px; border-radius: 10px; border: none; cursor: pointer; font-weight: 600; transition: all 0.2s; }
+        .modal-btn.primary { background: linear-gradient(135deg, var(--neon-cyan), var(--info)); color: #fff; }
+        .modal-btn.secondary { background: #2a2a3a; color: var(--text-primary); }
+        body.light-mode .modal-btn.secondary { background: #e5e7eb; color: #111827; }
+        .modal-btn:hover { transform: translateY(-2px); }
+        .modal-error { color: var(--danger); font-size: 0.82rem; min-height: 22px; margin-top: 10px; }
+
+        .footer-credit { text-align: center; padding: 18px 0 26px; font-size: 0.8rem; color: var(--text-muted); font-weight: 500; position: relative; z-index: 1; }
+        .footer-credit span { background: linear-gradient(135deg, var(--neon-cyan), var(--neon-magenta)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 700; }
+        body.light-mode .footer-credit { color: #6b7280; } body.light-mode .footer-credit span { background: linear-gradient(135deg, #2563eb, #7c3aed); -webkit-background-clip: text; }
+
+        .notification { position: fixed; top: 20px; right: 22px; background: linear-gradient(135deg, var(--neon-cyan), var(--info)); color: #fff; padding: 12px 22px; border-radius: 12px; font-weight: 600; z-index: 1000; transform: translateX(420px); transition: transform 0.4s ease; box-shadow: 0 6px 24px rgba(0, 243, 255, 0.4); font-family: 'Inter', sans-serif; border: 1px solid rgba(255,255,255,0.2); }
+        .notification.show { transform: translateX(0); } .notification.error { background: linear-gradient(135deg, var(--danger), #cc2b4f); box-shadow: 0 6px 24px rgba(255, 56, 96, 0.4); }
+        .notification-bottom { position: fixed; bottom: 22px; right: 22px; background: linear-gradient(135deg, var(--warning), #cc9500); color: #fff; padding: 14px 22px; border-radius: 12px; font-weight: 600; z-index: 1000; transform: translateX(420px); transition: transform 0.4s ease; box-shadow: 0 6px 24px rgba(255, 184, 0, 0.4); font-family: 'Inter', sans-serif; max-width: 320px; text-align: right; border: 1px solid rgba(255,255,255,0.2); }
+        .notification-bottom.show { transform: translateX(0); }
+        .notification-bottom.weekoff { background: linear-gradient(135deg, var(--neon-purple), #7e1fbf); box-shadow: 0 6px 24px rgba(176, 38, 255, 0.4); }
+        .notification-bottom.holiday { background: linear-gradient(135deg, var(--neon-cyan), var(--info)); box-shadow: 0 6px 24px rgba(0, 243, 255, 0.4); }
+
+        @media print {
+            body { background: #fff !important; } .header h1 { -webkit-text-fill-color: #333; text-shadow: none; } .top-buttons, .btn-mode, .save-dropdown, .tools-dropdown, .tab-nav, #confettiCanvas { display: none !important; }
+            .main-card { box-shadow: none; border: 1px solid #ddd; background: #fff; }
+            td input[type="time"], .shift-select, .status-select, .remark-input, .ot-override { border: none; background: transparent; color: #333 !important; }
+            .date-pill, .day-pill, .ot-badge { border: 1px solid #ccc !important; background: #f5f5f5 !important; color: #333 !important; }
+            .notification, .notification-bottom, .footer-credit, .modal-overlay { display: none !important; }
+        }
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.25rem; } 
+            .control-row { flex-direction: column; align-items: stretch; }
+            .action-buttons { justify-content: center; }
+            th { font-size: 0.6rem; padding: 10px 4px; }
+            td { font-size: 0.72rem; padding: 6px 3px; } 
+            td input[type="time"] { width: 76px; font-size: 0.84rem; }
+            .btn { padding: 7px 12px; font-size: 0.72rem; } 
+            .main-card { padding: 14px 10px; }
+            .stats-bar { grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); gap: 6px; }
+            .stat-card { padding: 10px 4px; } 
+            .stat-card .stat-value { font-size: 1.05rem; }
+            .ot-freq-grid { grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); }
+            tr.status-holiday::after, tr.status-weekoff::after { position: static; transform: none; margin-top: 4px; display: block; text-align: center; right: auto; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="confettiCanvas"></canvas>
+    <div class="notification" id="notification"></div>
+    <div class="notification-bottom" id="notificationBottom"></div>
+    <input type="file" id="fileInput" style="display:none" accept=".json" onchange="handleFileUpload(this)">
+
+    <div class="modal-overlay" id="passwordModal">
+        <div class="modal-box">
+            <h3>🔐 OT Summary Access</h3>
+            <input type="password" id="passInput" class="modal-input" placeholder="Enter Password" onkeydown="if(event.key==='Enter') checkPassword()">
+            <div class="modal-error" id="passError"></div>
+            <div class="modal-buttons">
+                <button class="modal-btn secondary" onclick="closeModal('passwordModal')">Cancel</button>
+                <button class="modal-btn primary" onclick="checkPassword()">Unlock</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="changePassModal">
+        <div class="modal-box">
+            <h3>🔑 Change Password</h3>
+            <input type="password" id="oldPassInput" class="modal-input" placeholder="Old Password">
+            <input type="password" id="newPassInput" class="modal-input" placeholder="New Password">
+            <input type="password" id="confirmPassInput" class="modal-input" placeholder="Confirm New Password">
+            <div class="modal-error" id="changePassError"></div>
+            <div class="modal-buttons">
+                <button class="modal-btn secondary" onclick="closeModal('changePassModal')">Cancel</button>
+                <button class="modal-btn primary" onclick="changePassword()">Update</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="emojiPickerModal">
+        <div class="modal-box" style="max-width: 420px;">
+            <h3>🎨 Custom Emoji Picker</h3>
+            <div class="emoji-preview" id="emojiPreview">✅</div>
+            <div class="emoji-category">Status Icons</div>
+            <div class="emoji-picker-grid" id="emojiStatusGrid"></div>
+            <div class="emoji-category">UI Labels</div>
+            <div class="emoji-picker-grid" id="emojiLabelGrid"></div>
+            <div class="modal-buttons" style="margin-top:16px;">
+                <button class="modal-btn secondary" onclick="closeModal('emojiPickerModal')">Close</button>
+                <button class="modal-btn primary" onclick="saveEmojiPrefs()"> Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="header">
+        <h1> Office Attendance & OT Manager</h1>
+        <div class="subtitle">Personal Attendance & Overtime Tracking — Cycle: 21st to 20th</div>
+    </div>
+
+    <div class="tab-nav">
+        <button class="tab-btn active" id="tab-attendance" onclick="switchTab('attendance')">📊 Attendance</button>
+        <button class="tab-btn" id="tab-ot-summary" onclick="switchTab('ot-summary')">💰 OT Summary </button>
+    </div>
+
+    <div id="attendance-tab" class="tab-content active">
+        <div class="stats-bar" id="statsContainer"></div>
+        <div class="cycle-info" id="cycleInfoTop"></div>
+        <div class="main-card">
+            <div class="top-bar">
+                <div class="control-row">
+                    <div class="employee-section">
+                        <label>Employee Name</label>
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <div class="employee-select-wrap">
+                                <select id="employeeSelect" onchange="switchEmployee()" class="input-2_5d"></select>
+                            </div>
+                            <button class="btn btn-save" onclick="addNewEmployee()">+ Add</button>
+                            <button class="btn btn-mode" onclick="editEmployee()">✏️ Edit</button>
+                            <button class="btn btn-reset" onclick="deleteEmployee()">🗑️ Del</button>
+                        </div>
+                    </div>
+                    <div class="month-section">
+                        <label>Attendance Month</label>
+                        <div class="month-controls">
+                            <select id="monthSelect" onchange="generateTable()" class="input-2_5d"></select>
+                            <input type="number" id="yearSelect" min="2020" max="2035" onchange="generateTable()" class="input-2_5d">
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <div class="tools-container">
+                            <button class="btn btn-mode" onclick="toggleToolsMenu()">⚙️ Tools ▼</button>
+                            <div class="tools-dropdown" id="toolsDropdown">
+                                <button onclick="toggleMode(); toggleToolsMenu()">☀️ Toggle Light/Dark Mode</button>
+                                <button onclick="triggerConfetti(); toggleToolsMenu()">🎉 Trigger Confetti</button>
+                                <button onclick="openEmojiPicker(); toggleToolsMenu()">🎨 Customize Emojis</button>
+                                <button onclick="window.print(); toggleToolsMenu()">🖨️ Print Attendance</button>
+                                <div class="divider"></div>
+                                <button onclick="exportToExcel(); toggleToolsMenu()">📊 Export to Excel (.xlsx)</button>
+                                <div class="divider"></div>
+                                <button onclick="clearAllData()">🗑️ Reset All Data</button>
+                            </div>
+                        </div>
+                        <div class="save-container">
+                            <button class="btn btn-save" onclick="toggleSaveMenu()">💾 Save</button>
+                            <div class="save-dropdown" id="saveDropdown">
+                                <button onclick="saveAll(); toggleSaveMenu();">💾 Save to Browser</button>
+                                <div class="divider"></div>
+                                <button onclick="downloadBackup()">⬇️ Download Backup (.json)</button>
+                                <button onclick="triggerRestore()">⬆️ Restore from Backup</button>
+                                <div class="divider"></div>
+                                <button onclick="exportToExcel(); toggleSaveMenu()">📊 Export to Excel (.xlsx)</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="table-wrapper">
+                <table id="attendanceTable">
+                    <thead><tr><th>Date</th><th>Day</th><th>Shift</th><th>In Time</th><th>Out Time</th><th>OT (Hrs)</th><th>Status</th><th>Reason</th></tr></thead>
+                    <tbody id="attendanceBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="ot-summary-tab" class="tab-content">
+        <div class="main-card">
+            <div class="ot-rate-section">
+                <label>💵 OT Rate (₹/Hour):</label>
+                <input type="number" id="otRateInput" class="ot-rate-input" min="50" step="10" value="250">
+                <button class="btn btn-save" onclick="updateOTRate()" style="padding: 10px 18px;">Apply Rate</button>
+            </div>
+            <div class="stats-bar" id="otStatsBar"></div>
+            <div style="text-align:center; margin: 18px 0 10px; color:var(--text-muted); font-size:0.88rem; font-weight:600;">📊 OT Frequency Breakdown</div>
+            <div class="ot-freq-grid" id="otFreqGrid"></div>
+            <div class="ot-actions">
+                <button class="btn btn-mode" onclick="openModal('changePassModal')">🔑 Change Password</button>
+                <button class="btn btn-reset" onclick="lockOTSummary()">🔒 Lock Tab</button>
+                <button class="btn btn-excel" onclick="exportToExcel()">📊 Export to Excel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer-credit">Made with ❤️ by <span>@Rajveer Maurya</span></div>
+
+<script>
+    const CONFIG = { STD_HOURS: 8, OT_RATE: 250, ROTATION: 15, SHIFT_THRESHOLD: 12 * 60, DAY_OT_START: 16 * 60 + 50, NIGHT_OT_START: 4 * 60 + 50 };
+    const MONTHS_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const DAYS_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const STATUS_OPTIONS = ['', 'Present', 'Absent', 'Half Day', 'Full Day OT', 'Leave', 'Holiday', 'Week Off'];
+
+    let data = {}, curMonth, curYear, currentCycleDates = [];
+    let currentEmployee = '';
+    let employeeList = [];
+    let isOTUnlocked = false;
+    let emojiPrefs = { status: '✅', label: '' };
+
+    function toggleMode() { document.body.classList.toggle('light-mode'); localStorage.setItem('attMode', document.body.classList.contains('light-mode') ? 'light' : 'dark'); }
+    function loadMode() { if (localStorage.getItem('attMode') === 'light') document.body.classList.add('light-mode'); }
+
+    function toggleToolsMenu() { document.getElementById('toolsDropdown').classList.toggle('show'); document.getElementById('saveDropdown').classList.remove('show'); }
+    function toggleSaveMenu() { document.getElementById('saveDropdown').classList.toggle('show'); document.getElementById('toolsDropdown').classList.remove('show'); }
+    document.addEventListener('click', function(e) {
+        if (!document.querySelector('.tools-container').contains(e.target)) document.getElementById('toolsDropdown').classList.remove('show');
+        if (!document.querySelector('.save-container').contains(e.target)) document.getElementById('saveDropdown').classList.remove('show');
+    });
+
+    function updateEmployeeDropdown() {
+        const select = document.getElementById('employeeSelect'); select.innerHTML = '';
+        employeeList.forEach(emp => {
+            const opt = document.createElement('option'); opt.value = emp; opt.textContent = emp;
+            if (emp === currentEmployee) opt.selected = true; select.appendChild(opt);
+        });
+    }
+    function addNewEmployee() {
+        const name = prompt('Enter new employee name:');
+        if (name && name.trim()) {
+            const empName = name.trim();
+            if (!employeeList.includes(empName)) { employeeList.push(empName); data[empName] = {}; saveAll(); updateEmployeeDropdown(); switchEmployee(empName); showNotification(`✅ Employee "${empName}" Added`); }
+            else showNotification('⚠️ Employee already exists', true);
+        }
+    }
+    function editEmployee() {
+        if (!currentEmployee) { showNotification('⚠️ Select an employee first', true); return; }
+        const newName = prompt('Enter new name:', currentEmployee);
+        if (newName && newName.trim() && newName.trim() !== currentEmployee) {
+            const cleanName = newName.trim();
+            if (employeeList.includes(cleanName)) { showNotification('⚠️ Name already exists', true); return; }
+            const idx = employeeList.indexOf(currentEmployee); employeeList[idx] = cleanName;
+            data[cleanName] = data[currentEmployee]; delete data[currentEmployee]; currentEmployee = cleanName;
+            saveAll(); updateEmployeeDropdown(); generateTable(); showNotification(`✅ Renamed to "${cleanName}"`);
+        }
+    }
+    function deleteEmployee() {
+        if (!currentEmployee) { showNotification('⚠️ Select an employee first', true); return; }
+        if (confirm(`⚠️ Delete "${currentEmployee}" and all their data?`)) {
+            delete data[currentEmployee]; employeeList = employeeList.filter(e => e !== currentEmployee);
+            currentEmployee = employeeList[0] || '';
+            if (!currentEmployee) { handleFirstRun(); return; }
+            saveAll(); updateEmployeeDropdown(); generateTable(); showNotification('🗑️ Employee Deleted');
+        }
+    }
+    function switchEmployee(empName) {
+        const select = document.getElementById('employeeSelect');
+        const name = empName || select.value; if (!name) return;
+        currentEmployee = name; select.value = name;
+        if (!data[name]) data[name] = {}; generateTable(); showNotification(`👤 Viewing: ${name}`);
+    }
+    function switchTab(tab) {
+        if (tab === 'ot-summary' && !isOTUnlocked) { openModal('passwordModal'); setTimeout(() => document.getElementById('passInput').focus(), 100); return; }
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(`${tab}-tab`).classList.add('active'); document.getElementById(`tab-${tab}`).classList.add('active');
+        if (tab === 'ot-summary') renderOTSummary();
+    }
+    function lockOTSummary() { isOTUnlocked = false; switchTab('attendance'); showNotification('🔒 OT Summary Locked'); }
+
+    function openModal(id) { document.getElementById(id).classList.add('show'); document.querySelectorAll('.modal-input').forEach(i => i.value = ''); document.querySelectorAll('.modal-error').forEach(e => e.textContent = ''); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+    function checkPassword() {
+        const input = document.getElementById('passInput').value; const stored = localStorage.getItem('otPass') || '3204';
+        if (input === stored) {
+            isOTUnlocked = true; closeModal('passwordModal');
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById('ot-summary-tab').classList.add('active'); document.getElementById('tab-ot-summary').classList.add('active');
+            renderOTSummary(); showNotification('✅ Access Granted');
+        } else { document.getElementById('passError').textContent = '❌ Wrong Password!'; }
+    }
+    function changePassword() {
+        const old = document.getElementById('oldPassInput').value; const newP = document.getElementById('newPassInput').value;
+        const conf = document.getElementById('confirmPassInput').value; const err = document.getElementById('changePassError');
+        const stored = localStorage.getItem('otPass') || '3204';
+        if (old !== stored) { err.textContent = '❌ Old Password incorrect!'; return; }
+        if (newP.length < 4) { err.textContent = '❌ Min 4 characters!'; return; }
+        if (newP !== conf) { err.textContent = '❌ Passwords do not match!'; return; }
+        localStorage.setItem('otPass', newP); closeModal('changePassModal'); showNotification('🔑 Password Updated!');
+    }
+
+    function getOTHours() {
+        let hours = 0; const otMap = {};
+        const rate = parseFloat(document.getElementById('otRateInput').value) || 250;
+        currentCycleDates.forEach(date => {
+            const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            const empData = data[currentEmployee] || {}; const saved = empData[key] || {};
+            if (!saved.inTime || !saved.outTime || saved.status === 'Holiday' || saved.status === 'Week Off') return;
+            let ot = calcOT(saved.outTime, saved.shift || detectShift(saved.inTime) || 'day');
+            if (date.getDay() === 0 && saved.otOverride) ot = parseFloat(saved.otOverride);
+            if (ot > 0) { hours += ot; const rounded = Math.round(ot * 10) / 10; otMap[rounded] = (otMap[rounded] || 0) + 1; }
+        });
+        return { hours, amount: hours * rate, map: otMap, rate };
+    }
+    function renderOTSummary() {
+        const { hours, amount, map, rate } = getOTHours();
+        document.getElementById('otRateInput').value = rate;
+        document.getElementById('otStatsBar').innerHTML = `
+            <div class="stat-card cyan"><div class="stat-icon">🕐</div><div class="stat-value">${hours.toFixed(1)} hrs</div><div class="stat-label">Total OT Hours</div></div>
+            <div class="stat-card green"><div class="stat-icon">💵</div><div class="stat-value">₹${amount.toLocaleString('en-IN')}</div><div class="stat-label">Total OT Amount</div></div>`;
+        const grid = document.getElementById('otFreqGrid'); grid.innerHTML = '';
+        if (Object.keys(map).length === 0) { grid.innerHTML = `<div style="grid-column: 1/-1; text-align:center; color:var(--text-muted); padding:30px;">No OT recorded for this cycle.</div>`; return; }
+        Object.keys(map).sort((a,b) => parseFloat(a)-parseFloat(b)).forEach(h => {
+            const c = map[h]; grid.innerHTML += `<div class="ot-freq-card"><div class="hours">${h} hrs</div><div class="count">${c} ${c===1?'Day':'Days'}</div><div class="amount">₹${(parseFloat(h)*rate*c).toLocaleString('en-IN')}</div></div>`;
+        });
+    }
+    function updateOTRate() {
+        const newRate = parseFloat(document.getElementById('otRateInput').value);
+        if (isNaN(newRate) || newRate <= 0) { showNotification('❌ Invalid Rate!', true); return; }
+        saveAll(); renderOTSummary(); recalcStats(); showNotification(`✅ OT Rate Updated to ₹${newRate}/hr`);
+    }
+
+    function toMin(t) { if (!t) return 0; const p = t.split(':'); return parseInt(p[0]) * 60 + parseInt(p[1]); }
+    function detectShift(inTime) { return !inTime ? '' : (toMin(inTime) < CONFIG.SHIFT_THRESHOLD ? 'day' : 'night'); }
+    function calcOT(outTime, shift) {
+        if (!outTime) return 0; let outMin = toMin(outTime);
+        let otStart = shift === 'day' ? CONFIG.DAY_OT_START : CONFIG.NIGHT_OT_START;
+        let otMinutes = outMin - otStart; if (otMinutes <= 0) return 0;
+        return Math.floor(otMinutes / 30) * 0.5;
+    }
+    function getStatusRowClass(status) {
+        if (!status) return 'status-blank';
+        return {'Present':'status-present','Absent':'status-absent','Half Day':'status-half','Full Day OT':'status-fullot','Leave':'status-leave','Holiday':'status-holiday','Week Off':'status-weekoff'}[status] || 'status-blank';
+    }
+
+    function generateTable() {
+        curMonth = +document.getElementById('monthSelect').value; curYear = +document.getElementById('yearSelect').value;
+        const tbody = document.getElementById('attendanceBody'); tbody.innerHTML = ''; currentCycleDates = [];
+        let startDate = new Date(curYear, curMonth - 1, 21), endDate = new Date(curYear, curMonth, 20);
+        let current = new Date(startDate);
+        while (current <= endDate) { currentCycleDates.push(new Date(current)); current.setDate(current.getDate() + 1); }
+        document.getElementById('cycleInfoTop').textContent = ` Cycle: ${startDate.getDate()}-${MONTHS_SHORT[startDate.getMonth()]}-${String(startDate.getFullYear()).slice(-2)} → ${endDate.getDate()}-${MONTHS_SHORT[endDate.getMonth()]}-${String(endDate.getFullYear()).slice(-2)}`;
+
+        const empData = data[currentEmployee] || {};
+        currentCycleDates.forEach(date => {
+            const dow = date.getDay(); const isToday = (date.toDateString() === new Date().toDateString());
+            const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            const saved = empData[key] || {};
+            const inT = saved.inTime || '', outT = saved.outTime || '', savedShift = saved.shift || '', savedStatus = saved.status || '';
+            const savedRemark = saved.remark || '', savedOTOverride = saved.otOverride || '';
+            const autoShift = detectShift(inT), finalShift = autoShift || savedShift || 'day';
+            const isLocked = (savedStatus === 'Holiday' || savedStatus === 'Week Off');
+            let ot = 0; if (outT && !isLocked) ot = calcOT(outT, finalShift);
+            if (dow === 0 && savedOTOverride !== '' && !isLocked) ot = parseFloat(savedOTOverride);
+            const autoStatus = (!inT && !outT) ? '' : 'Present'; const finalStatus = savedStatus || autoStatus;
+            let rowClass = getStatusRowClass(finalStatus);
+            if (isLocked) rowClass += ' locked-row'; if (isToday && !finalStatus) rowClass += ' today-row';
+
+            const shiftColor = finalShift === 'day' ? 'var(--neon-gold)' : '#60a5fa';
+            const dateStr = `${String(date.getDate()).padStart(2,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getFullYear()).slice(-2)}`;
+            let otDisplay = dow === 0 ? `<input type="number" class="ot-override" id="ot_${key}" value="${savedOTOverride}" min="0" step="0.5" onchange="onSundayOT('${key}',this.value)" style="width:64px;" ${isLocked?'disabled':''}>` : `<span class="ot-badge${ot>0?'':' zero'}" id="ot_${key}">${isLocked ? '0' : (ot > 0 ? ot : '0')}</span>`;
+
+            const tr = document.createElement('tr'); tr.className = rowClass.trim(); tr.id = `row_${key}`;
+            tr.innerHTML = `
+                <td><span class="date-pill">${dateStr}</span></td>
+                <td><span class="day-pill">${DAYS_SHORT[dow]}</span></td>
+                <td><select class="shift-select" id="shift_${key}" style="color:${shiftColor}" onchange="onShiftChange('${key}')" ${isLocked?'disabled':''}>
+                    <option value="day" ${finalShift==='day'?'selected':''}>Day</option><option value="night" ${finalShift==='night'?'selected':''}>Night</option></select></td>
+                <td><input type="time" id="in_${key}" value="${isLocked ? '' : inT}" class="${inT?'filled':''}" onchange="onTime('${key}')" ${isLocked?'disabled':''}></td>
+                <td><input type="time" id="out_${key}" value="${isLocked ? '' : outT}" class="${outT?'filled':''}" onchange="onTime('${key}')" ${isLocked?'disabled':''}></td>
+                <td class="ot-cell">${otDisplay}</td>
+                <td><select class="status-select" id="status_${key}" onchange="onStatusChange('${key}')">${STATUS_OPTIONS.map(opt => `<option value="${opt}" ${finalStatus===opt?'selected':''}>${opt || '—'}</option>`).join('')}</select></td>
+                <td><input type="text" class="remark-input" id="rem_${key}" value="${savedRemark}" placeholder="..." onchange="saveField('${key}','remark',this.value)"></td>`;
+            tbody.appendChild(tr);
+        });
+        recalcStats(); saveAll(); setupKeyboardNav();
+    }
+
+    function getEmpKey(key) { if (!data[currentEmployee]) data[currentEmployee] = {}; if (!data[currentEmployee][key]) data[currentEmployee][key] = {}; return data[currentEmployee][key]; }
+    function onTime(key) {
+        const inEl = document.getElementById('in_' + key), outEl = document.getElementById('out_' + key);
+        const inT = inEl.value, outT = outEl.value;
+        inEl.className = inT ? 'filled' : ''; outEl.className = outT ? 'filled' : '';
+        const detectedShift = detectShift(inT), shiftSel = document.getElementById('shift_' + key);
+        if (detectedShift) { shiftSel.value = detectedShift; shiftSel.style.color = detectedShift === 'day' ? 'var(--neon-gold)' : '#60a5fa'; }
+        const statusSel = document.getElementById('status_' + key);
+        if (inT && !statusSel.value) statusSel.value = 'Present';
+        const d = getEmpKey(key); d.inTime = inT; d.outTime = outT; d.shift = detectedShift || shiftSel.value; d.status = statusSel.value;
+        saveAll(); generateTable();
+    }
+    function onStatusChange(key) {
+        const d = getEmpKey(key); d.status = document.getElementById('status_' + key).value;
+        if (d.status === 'Holiday' || d.status === 'Week Off') { d.inTime = ''; d.outTime = ''; d.otOverride = '';
+            if (d.status === 'Week Off') showBottomNotification('⚡ Recharge Karo!', 'weekoff');
+            else showBottomNotification('🏖️ Enjoy Your Day Off!', 'holiday');
+        }
+        saveAll(); generateTable();
+    }
+    function onShiftChange(key) { getEmpKey(key).shift = document.getElementById('shift_' + key).value; saveAll(); }
+    function onSundayOT(key, value) { getEmpKey(key).otOverride = value; saveAll(); generateTable(); }
+    function saveField(key, field, value) { getEmpKey(key)[field] = value; saveAll(); }
+
+    function recalcStats() {
+        let present = 0, absent = 0, halfDay = 0, fullOT = 0, leave = 0, holiday = 0, weekOff = 0, totalHours = 0;
+        let dayShiftCount = 0, nightShiftCount = 0;
+
+        currentCycleDates.forEach(date => {
+            const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            const dt = (data[currentEmployee] || {})[key]; if (!dt) return;
+            const status = dt.status || '';
+            if (status === 'Present') present++; else if (status === 'Absent') absent++; else if (status === 'Half Day') halfDay++;
+            else if (status === 'Full Day OT') { fullOT++; present++; } else if (status === 'Leave') leave++;
+            else if (status === 'Holiday') holiday++; else if (status === 'Week Off') weekOff++;
+            
+            if (status !== 'Leave' && status !== 'Holiday' && status !== 'Week Off' && status !== 'Absent') {
+                if (status === 'Present' || status === 'Half Day' || status === 'Full Day OT' || dt.inTime) {
+                    const shift = dt.shift || detectShift(dt.inTime) || 'day';
+                    if (shift === 'day') dayShiftCount++;
+                    else nightShiftCount++;
+                }
+            }
+
+            if (dt.outTime && status !== 'Holiday' && status !== 'Week Off') {
+                let ot = calcOT(dt.outTime, dt.shift || 'day');
+                if (dt.otOverride && date.getDay() === 0) ot = parseFloat(dt.otOverride);
+                totalHours += ot;
+            }
+        });
+
+        document.getElementById('statsContainer').innerHTML = `
+            <div class="stat-card green" style="padding-bottom:16px;">
+                <div class="stat-icon">${emojiPrefs.status}</div>
+                <div class="stat-value">${present}</div>
+                <div class="stat-label">Present</div>
+                <div style="margin-top:8px; display:flex; justify-content:space-around; align-items:center;">
+                    <div style="text-align:center; flex:1;">
+                        <div style="font-size:0.6rem; font-weight:600; color:var(--text-muted); margin-bottom:2px;">🌞 DAY</div>
+                        <div style="font-family:'JetBrains Mono',monospace; font-size:1.05rem; font-weight:700; color:var(--success);">${dayShiftCount}</div>
+                    </div>
+                    <div style="text-align:center; flex:1; border-left:1px solid var(--glass-border);">
+                        <div style="font-size:0.6rem; font-weight:600; color:var(--text-muted); margin-bottom:2px;">🌙 NIGHT</div>
+                        <div style="font-family:'JetBrains Mono',monospace; font-size:1.05rem; font-weight:700; color:var(--info);">${nightShiftCount}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="stat-card red"><div class="stat-icon">❌</div><div class="stat-value">${absent}</div><div class="stat-label">Absent</div></div>
+            <div class="stat-card yellow"><div class="stat-icon">⏰</div><div class="stat-value">${halfDay}</div><div class="stat-label">Half Day</div></div>
+            <div class="stat-card orange"><div class="stat-icon">⚡</div><div class="stat-value">${fullOT}</div><div class="stat-label">Full OT</div></div>
+            <div class="stat-card blue"><div class="stat-icon">🍃</div><div class="stat-value">${leave}</div><div class="stat-label">Leave</div></div>
+            <div class="stat-card purple"><div class="stat-split"><div class="stat-half"><div class="stat-icon">🎉</div><div class="stat-value">${holiday}</div><div class="stat-label">Holiday</div></div><div class="stat-half"><div class="stat-icon">☕</div><div class="stat-value">${weekOff}</div><div class="stat-label">Week Off</div></div></div></div>
+            <div class="stat-card cyan"><div class="stat-icon">🕐</div><div class="stat-value">${totalHours.toFixed(1)} hrs</div><div class="stat-label">Total OT</div></div>`;
+    }
+
+    function setupKeyboardNav() {
+        const allInputs = document.querySelectorAll('#attendanceBody input[type="time"]:not(:disabled), #attendanceBody select.shift-select:not(:disabled), #attendanceBody select.status-select:not(:disabled), #attendanceBody input.remark-input:not(:disabled), #attendanceBody input.ot-override:not(:disabled)');
+        allInputs.forEach((input, index) => {
+            input.addEventListener('keydown', function(e) {
+                if (e.ctrlKey && e.key === ';') { e.preventDefault(); const now = new Date(); this.value = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`; if (this.type === 'time') { this.classList.add('filled'); onTime(this.id.replace('in_', '').replace('out_', '')); } return; }
+                if (e.ctrlKey && (e.key === 'c' || e.key === 'v')) return;
+                if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); const next = allInputs[index + 1]; if (next) { next.focus(); if (next.tagName === 'INPUT') next.select(); } } 
+                else if (e.key === 'ArrowUp') { e.preventDefault(); const prev = allInputs[index - 1]; if (prev) { prev.focus(); if (prev.tagName === 'INPUT') prev.select(); } }
+            });
+        });
+    }
+
+    // ✅ UPDATE 1: lastMonth और lastYear भी save होता है
+    function saveAll() {
+        const payload = { 
+            data, 
+            settings: { otRate: parseFloat(document.getElementById('otRateInput').value) || 250 }, 
+            employees: employeeList, 
+            lastEmployee: currentEmployee, 
+            emojiPrefs,
+            lastMonth: curMonth,
+            lastYear: curYear
+        };
+        localStorage.setItem('attData', JSON.stringify(payload));
+    }
+
+    // ✅ UPDATE 1: lastMonth और lastYear restore करके select में set करता है
+    function loadData() {
+        const s = localStorage.getItem('attData'); if (!s) return;
+        try {
+            const d = JSON.parse(s); 
+            data = d.data || {}; 
+            employeeList = d.employees || [];
+            document.getElementById('otRateInput').value = d.settings?.otRate || 250;
+            if(d.emojiPrefs) emojiPrefs = d.emojiPrefs;
+            // ✅ Saved month/year restore करो
+            if(d.lastMonth !== undefined && d.lastMonth !== null) {
+                curMonth = d.lastMonth;
+                curYear = d.lastYear || new Date().getFullYear();
+                document.getElementById('monthSelect').value = curMonth;
+                document.getElementById('yearSelect').value = curYear;
+            }
+            updateEmployeeDropdown();
+        } catch(e) { console.error('Load error:', e); }
+    }
+
+    function downloadBackup() {
+        const blob = new Blob([JSON.stringify({ data, settings: { otRate: parseFloat(document.getElementById('otRateInput').value) }, employees: employeeList, lastEmployee: currentEmployee, emojiPrefs, lastMonth: curMonth, lastYear: curYear, exportDate: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `attendance_backup_${currentEmployee}_${MONTHS_SHORT[curMonth]}_${curYear}.json`; a.click(); URL.revokeObjectURL(url); toggleSaveMenu(); showNotification('⬇️ Backup Downloaded');
+    }
+    function triggerRestore() { document.getElementById('fileInput').click(); toggleSaveMenu(); }
+    function handleFileUpload(input) {
+        const file = input.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) { 
+            try { 
+                const content = JSON.parse(e.target.result); 
+                if (content.data) { 
+                    data = content.data; 
+                    if(content.settings?.otRate) document.getElementById('otRateInput').value = content.settings.otRate;
+                    if(content.employees) employeeList = content.employees;
+                    if(content.lastEmployee) currentEmployee = content.lastEmployee;
+                    if(content.emojiPrefs) emojiPrefs = content.emojiPrefs;
+                    // ✅ Restore month/year from backup
+                    if(content.lastMonth !== undefined) {
+                        curMonth = content.lastMonth;
+                        curYear = content.lastYear || new Date().getFullYear();
+                        document.getElementById('monthSelect').value = curMonth;
+                        document.getElementById('yearSelect').value = curYear;
+                    }
+                    updateEmployeeDropdown(); saveAll(); generateTable(); showNotification('✅ Backup Restored!'); 
+                } else showNotification('❌ Invalid Backup', true); 
+            } catch (err) { showNotification('❌ File Read Error', true); } 
+        }; reader.readAsText(file); input.value = '';
+    }
+    function clearAllData() { if (confirm('⚠️ Reset ALL data & employees?')) { data = {}; employeeList = []; currentEmployee = ''; localStorage.removeItem('attData'); generateTable(); updateEmployeeDropdown(); showNotification('🗑️ All Data Reset'); } }
+    function showNotification(msg, err = false) { const el = document.getElementById('notification'); el.textContent = msg; el.className = 'notification show' + (err ? ' error' : ''); setTimeout(() => el.classList.remove('show'), 3000); }
+    function showBottomNotification(msg, type) { const el = document.getElementById('notificationBottom'); el.textContent = msg; el.className = 'notification-bottom show ' + type; setTimeout(() => el.classList.remove('show'), 4000); }
+    function triggerConfetti() {
+        const canvas = document.getElementById('confettiCanvas'), ctx = canvas.getContext('2d'); canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        const particles = [], colors = ['#00f3ff', '#ff00ff', '#ffd700', '#00ff9d', '#ff3860'];
+        for(let i=0; i<150; i++) particles.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height - canvas.height, w: Math.random()*8+4, h: Math.random()*6+2, color: colors[Math.floor(Math.random()*colors.length)], speed: Math.random()*4+2, angle: Math.random()*Math.PI*2, spin: Math.random()*0.2-0.1 });
+        let frame = 0;
+        function animate() {
+            ctx.clearRect(0,0,canvas.width,canvas.height); particles.forEach(p => { p.y+=p.speed; p.x+=Math.sin(p.angle)*2; p.angle+=p.spin; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.angle); ctx.fillStyle=p.color; ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h); ctx.restore(); });
+            frame++; if(frame<180) requestAnimationFrame(animate); else ctx.clearRect(0,0,canvas.width,canvas.height);
+        } animate(); showNotification('🎉 Celebration Activated!');
+    }
+    function openEmojiPicker() { renderEmojiPicker(); openModal('emojiPickerModal'); }
+    function renderEmojiPicker() {
+        const statusGrid = document.getElementById('emojiStatusGrid'), labelGrid = document.getElementById('emojiLabelGrid'), preview = document.getElementById('emojiPreview');
+        statusGrid.innerHTML = ''; labelGrid.innerHTML = '';
+        ['✅','❌','👍','⏰','💯','🌟','📈','💪','👑','🔵'].forEach(e => { const d=document.createElement('div'); d.className='emoji-option'+(emojiPrefs.status===e?' selected':''); d.textContent=e; d.onclick=()=>{emojiPrefs.status=e;renderEmojiPicker();}; statusGrid.appendChild(d); });
+        ['📊','📅','📋','📝','📌','📍','🔔','📦','🔍','📉','🎨','✨'].forEach(e => { const d=document.createElement('div'); d.className='emoji-option'+(emojiPrefs.label===e?' selected':''); d.textContent=e; d.onclick=()=>{emojiPrefs.label=e;renderEmojiPicker();}; labelGrid.appendChild(d); });
+        preview.textContent = emojiPrefs.status + ' ' + emojiPrefs.label;
+    }
+    function saveEmojiPrefs() { saveAll(); recalcStats(); closeModal('emojiPickerModal'); showNotification('🎨 Emojis Updated!'); }
+
+    // ✅ UPDATE 2: Excel Export Function — SheetJS से .xlsx file बनाता है
+    function exportToExcel() {
+        if (typeof XLSX === 'undefined') {
+            showNotification('❌ Excel library not loaded. Check internet connection.', true);
+            return;
+        }
+
+        const wb = XLSX.utils.book_new();
+        const empData = data[currentEmployee] || {};
+        const rate = parseFloat(document.getElementById('otRateInput').value) || 250;
+
+        // Header rows
+        const rows = [
+            ['Office Attendance & OT Manager'],
+            [`Employee: ${currentEmployee}`],
+            [`Attendance Cycle: 21-${MONTHS_SHORT[curMonth > 0 ? curMonth - 1 : 11]} → 20-${MONTHS_SHORT[curMonth]} ${curYear}`],
+            [`OT Rate: ₹${rate}/hr`],
+            [],
+            ['Date', 'Day', 'Shift', 'In Time', 'Out Time', 'OT (Hrs)', 'Status', 'Reason']
+        ];
+
+        // Stats counters for summary
+        let totPresent = 0, totAbsent = 0, totHalfDay = 0, totFullOT = 0, totLeave = 0, totHoliday = 0, totWeekOff = 0, totOTHours = 0;
+        let totDayShift = 0, totNightShift = 0;
+
+        // Data rows
+        currentCycleDates.forEach(date => {
+            const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            const saved = empData[key] || {};
+            const dateStr = `${String(date.getDate()).padStart(2,'0')}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getFullYear())}`;
+            const day = DAYS_SHORT[date.getDay()];
+            const shift = saved.shift || detectShift(saved.inTime) || '';
+            const status = saved.status || '';
+            const inTime = saved.inTime || '';
+            const outTime = saved.outTime || '';
+            const remark = saved.remark || '';
+
+            let ot = 0;
+            if (outTime && status !== 'Holiday' && status !== 'Week Off') {
+                ot = calcOT(outTime, saved.shift || detectShift(saved.inTime) || 'day');
+            }
+            if (date.getDay() === 0 && saved.otOverride) ot = parseFloat(saved.otOverride);
+
+            // Count stats
+            if (status === 'Present') { totPresent++; } 
+            else if (status === 'Absent') totAbsent++;
+            else if (status === 'Half Day') totHalfDay++;
+            else if (status === 'Full Day OT') { totFullOT++; totPresent++; }
+            else if (status === 'Leave') totLeave++;
+            else if (status === 'Holiday') totHoliday++;
+            else if (status === 'Week Off') totWeekOff++;
+            
+            if (status !== 'Leave' && status !== 'Holiday' && status !== 'Week Off' && status !== 'Absent') {
+                if (status === 'Present' || status === 'Half Day' || status === 'Full Day OT' || saved.inTime) {
+                    const sh = saved.shift || detectShift(saved.inTime) || 'day';
+                    if (sh === 'day') totDayShift++; else totNightShift++;
+                }
+            }
+            totOTHours += ot;
+
+            rows.push([dateStr, day, shift === 'day' ? 'Day' : shift === 'night' ? 'Night' : '', inTime, outTime, ot > 0 ? ot : 0, status, remark]);
+        });
+
+        // Summary section
+        rows.push([]);
+        rows.push(['--- SUMMARY ---']);
+        rows.push(['Total Present', totPresent]);
+        rows.push(['  Day Shift', totDayShift]);
+        rows.push(['  Night Shift', totNightShift]);
+        rows.push(['Total Absent', totAbsent]);
+        rows.push(['Half Days', totHalfDay]);
+        rows.push(['Full Day OT', totFullOT]);
+        rows.push(['Leaves', totLeave]);
+        rows.push(['Holidays', totHoliday]);
+        rows.push(['Week Offs', totWeekOff]);
+        rows.push(['Total OT Hours', totOTHours.toFixed(1)]);
+        rows.push(['OT Rate (₹/hr)', rate]);
+        rows.push(['Total OT Amount (₹)', (totOTHours * rate).toFixed(0)]);
+
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+
+        // Column widths
+        ws['!cols'] = [
+            {wch: 14},  // Date
+            {wch: 6},   // Day
+            {wch: 8},   // Shift
+            {wch: 10},  // In Time
+            {wch: 10},  // Out Time
+            {wch: 10},  // OT
+            {wch: 14},  // Status
+            {wch: 25}   // Reason
+        ];
+
+        // Merge title row
+        ws['!merges'] = [
+            {s:{r:0,c:0}, e:{r:0,c:7}},
+            {s:{r:1,c:0}, e:{r:1,c:7}},
+            {s:{r:2,c:0}, e:{r:2,c:7}},
+            {s:{r:3,c:0}, e:{r:3,c:7}}
+        ];
+
+        XLSX.utils.book_append_sheet(wb, ws, 'Attendance');
+        
+        const fileName = `Attendance_${currentEmployee}_${MONTHS_SHORT[curMonth]}_${curYear}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+        showNotification(`📊 Excel Exported: ${fileName}`);
+    }
+
+    function handleFirstRun() {
+        if (employeeList.length === 0) {
+            const name = prompt("👋 Welcome! Please enter your name to start tracking attendance:");
+            if (name && name.trim()) { const empName = name.trim(); employeeList.push(empName); data[empName] = {}; currentEmployee = empName; saveAll(); updateEmployeeDropdown(); generateTable(); showNotification(`✅ Welcome, ${empName}! Data will be saved under your name.`); }
+            else showNotification("⚠️ Name is required to start. Please refresh.", true);
+        } else {
+            if (!currentEmployee || !employeeList.includes(currentEmployee)) currentEmployee = employeeList[0];
+            document.getElementById('employeeSelect').value = currentEmployee; generateTable();
+        }
+    }
+    function init() {
+        const now = new Date(); 
+        curMonth = now.getMonth(); 
+        curYear = now.getFullYear();
+        
+        // Month select setup
+        const ms = document.getElementById('monthSelect'); 
+        MONTHS_FULL.forEach((m, i) => { 
+            const o = document.createElement('option'); 
+            o.value = i; 
+            o.textContent = m; 
+            if (i === curMonth) o.selected = true; 
+            ms.appendChild(o); 
+        });
+        document.getElementById('yearSelect').value = curYear; 
+        
+        loadMode(); 
+        loadData(); // ✅ यहाँ lastMonth/lastYear restore होगा
+        handleFirstRun();
+    }
+    window.addEventListener('DOMContentLoaded', init); window.addEventListener('beforeunload', saveAll);
+</script>
+</body>
+</html>
